@@ -280,4 +280,17 @@ describe("HybridSearch", () => {
     expect(results[0].observation.narrative).toBe("Test memory for search");
     expect(results[0].observation.concepts).toEqual(["test", "search"]);
   });
+
+  it("ranks a close task above the file read that matched slightly better", async () => {
+    const read = makeObs({ id: "obs_read", sessionId: "ses_read", type: "file_read", title: "Read deploy deploy config", narrative: "Read the deploy config file" });
+    const task = makeObs({ id: "obs_task", sessionId: "ses_task", type: "task", title: "Finish deploy rollout", narrative: "Deploy rollout finished" });
+    for (const obs of [read, task]) {
+      bm25.add(obs);
+      await kv.set(KV.observations(obs.sessionId), obs.id, obs);
+    }
+
+    const results = await new HybridSearch(bm25, null, null, kv as never).search("deploy");
+
+    expect(results.map((r) => r.observation.id)).toEqual(["obs_task", "obs_read"]);
+  });
 });

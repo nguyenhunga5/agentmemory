@@ -19,6 +19,7 @@ import {
 } from "../functions/graph-retrieval.js";
 import { extractEntitiesFromQuery } from "../functions/query-expansion.js";
 import { rerank } from "./reranker.js";
+import { weightByObservationType } from "./observation-type-weight.js";
 import { logger } from "../logger.js";
 
 const RRF_K = 60;
@@ -268,7 +269,8 @@ export class HybridSearch {
     if (request) request.candidateCount = combined.length;
     const retrievalDepth = Math.max(limit, 20);
     const diversified = this.diversifyBySession(combined, combined.length);
-    const enriched = await this.enrichResults(diversified, retrievalDepth);
+    // Enrichment is the first point that knows each hit's type, and it runs before the limit slice.
+    const enriched = weightByObservationType(await this.enrichResults(diversified, retrievalDepth));
 
     return applyReranking ? this.rerankResults(query, enriched, limit) : enriched.slice(0, limit);
   }
