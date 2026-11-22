@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createReadStream } from "node:fs";
 import { truncateText } from "./_capture-filter.js";
 import { stripPrivateData } from "../functions/privacy.js";
+import { type TranscriptLine, turnTexts } from "./_transcript.js";
 import { resolveProject, hookCwd } from "./_project.js";
 import { REST_URL, authHeaders, captureObservation, isDrainChild, runDrainChild, transportBlocked, withEventId } from "./_capture.js";
 
@@ -11,20 +12,6 @@ function isSdkChildContext(payload: unknown): boolean {
   if (!payload || typeof payload !== "object") return false;
   return (payload as { entrypoint?: unknown }).entrypoint === "sdk-ts";
 }
-
-type TranscriptBlock = { type?: string; text?: string };
-type TranscriptLine = {
-  role?: string;
-  type?: string;
-  source?: string;
-  content?: unknown;
-  isSidechain?: boolean;
-  isMeta?: boolean;
-  isCompactSummary?: boolean;
-  promptId?: string;
-  timestamp?: string;
-  message?: { role?: string; content?: string | TranscriptBlock[] };
-};
 
 type TranscriptPrompt = { prompt: string; promptId?: string; fullText?: string; truncated?: boolean; timestamp?: string };
 
@@ -42,18 +29,6 @@ function promptText(raw: string, unwrap: boolean): string {
   const m = unwrap ? raw.match(/<user_query>\n?([\s\S]*?)\n?<\/user_query>/) : null;
   const text = (m ? m[1] : raw).trim();
   return HARNESS_TEXT.test(text) ? "" : text;
-}
-
-function turnTexts(content: string | TranscriptBlock[] | undefined): string[] {
-  if (typeof content === "string") return [content];
-  if (!Array.isArray(content)) return [];
-  const texts: string[] = [];
-  for (const block of content) {
-    if (block?.type === "text" && typeof block.text === "string") {
-      texts.push(block.text);
-    }
-  }
-  return texts;
 }
 
 const MAX_BACKFILL_PROMPTS = 50;

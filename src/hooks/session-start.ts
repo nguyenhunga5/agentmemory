@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { hookAuthHeaders, reportBlockedTransport, resolveHookEndpoint } from "./_endpoint.js";
 import { resolveProject, hookCwd } from "./_project.js";
+import { rememberCompactSummary } from "./_compact-remember.js";
 
 // Inlined from ./sdk-guard so each hook bundles to a single self-contained
 // .mjs (matches the pattern used by every other hook entry in tsdown.config).
@@ -78,6 +79,9 @@ async function main() {
     `ses_${Date.now().toString(36)}`;
   const cwd = hookCwd(data) || process.cwd();
   const project = resolveProject(cwd);
+
+  // Runs beside the register call; the pending fetch keeps the process alive until it settles.
+  void rememberCompactSummary(data, { restUrl: REST_URL, headers: authHeaders(), sessionId, project });
 
   const url = `${REST_URL}/agentmemory/session/start`;
   const init: RequestInit = {

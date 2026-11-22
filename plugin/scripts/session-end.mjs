@@ -69,6 +69,15 @@ function truncateText(value, max) {
 	return cut(stripPrivateData(value), max);
 }
 //#endregion
+//#region src/hooks/_transcript.ts
+function turnTexts(content) {
+	if (typeof content === "string") return [content];
+	if (!Array.isArray(content)) return [];
+	const texts = [];
+	for (const block of content) if (block?.type === "text" && typeof block.text === "string") texts.push(block.text);
+	return texts;
+}
+//#endregion
 //#region src/hooks/_project.ts
 function resolveProject(cwd) {
 	const explicit = process.env["AGENTMEMORY_PROJECT_NAME"];
@@ -121,13 +130,6 @@ function promptText(raw, unwrap) {
 	const m = unwrap ? raw.match(/<user_query>\n?([\s\S]*?)\n?<\/user_query>/) : null;
 	const text = (m ? m[1] : raw).trim();
 	return HARNESS_TEXT.test(text) ? "" : text;
-}
-function turnTexts(content) {
-	if (typeof content === "string") return [content];
-	if (!Array.isArray(content)) return [];
-	const texts = [];
-	for (const block of content) if (block?.type === "text" && typeof block.text === "string") texts.push(block.text);
-	return texts;
 }
 const MAX_BACKFILL_PROMPTS = 50;
 function linePrompts(line, limit) {
