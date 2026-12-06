@@ -30,10 +30,12 @@ describe("Consistency checks", () => {
     expect(VERSION).toBe(pkg.version);
   });
 
-  it("plugin.json version matches package.json", () => {
+  // Fork builds carry a -tony.N suffix: Claude Code caches plugins by version, so an
+  // unsuffixed fork plugin would silently reuse the upstream copy of the same release.
+  it("plugin.json version is the package version plus the fork suffix", () => {
     const pkg = JSON.parse(readText("package.json"));
     const plugin = JSON.parse(readText("plugin/.claude-plugin/plugin.json"));
-    expect(plugin.version).toBe(pkg.version);
+    expect(plugin.version).toMatch(new RegExp(`^${pkg.version.replaceAll(".", "\\.")}-tony\\.\\d+$`));
   });
 
   it("packages/mcp version matches package.json", () => {
