@@ -54,6 +54,8 @@ export const KV = {
   insights: "mem:insights",
   reflectClusters: "mem:reflect-clusters",
   graphEdgeHistory: "mem:graph:edge-history",
+  // Fork: observations already sent through graph-extract; name kept from the deploy patch.
+  graphExtracted: (sessionId: string) => `fork:graph-extracted:${sessionId}`,
   enrichedChunks: (sessionId: string) => `mem:enriched:${sessionId}`,
   latentEmbeddings: (obsId: string) => `mem:latent:${obsId}`,
   retentionScores: "mem:retention",

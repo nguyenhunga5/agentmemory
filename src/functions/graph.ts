@@ -21,6 +21,7 @@ import {
 import { isGraphExtractionEnabled } from "../config.js";
 import { recordAudit, safeAudit } from "./audit.js";
 import { logger } from "../logger.js";
+import { markGraphExtracted } from "./graph-extract-delta.js";
 import { scrubRecord } from "./privacy.js";
 const DEFAULT_GRAPH_QUERY_LIMIT = 500;
 
@@ -779,6 +780,7 @@ export function registerGraphFunction(
           nodes,
           edges,
         );
+        if (!llmError) await markGraphExtracted(kv, data.observations);
 
         await recordAudit(kv, "observe", "mem::graph-extract", obsIds, {
           nodesExtracted: nodes.length,

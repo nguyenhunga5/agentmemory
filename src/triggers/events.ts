@@ -12,6 +12,7 @@ import {
   isConsolidationEnabled,
 } from "../config.js";
 import { logger } from "../logger.js";
+import { unextractedGraphBatches } from "../functions/graph-extract-delta.js";
 import { getSummaryTriggerTimeoutMs } from "../functions/summary-state.js";
 import { noteMemoryChange, noteSessionChange } from "../state/viewer-counts.js";
 
@@ -71,8 +72,8 @@ export function registerEventTriggers(sdk: IIIClient, kv: StateKV): void {
         KV.observations(data.sessionId),
       );
       const compressed = observations.filter((o) => o.title);
-      if (compressed.length > 0) {
-        fireVoid("mem::graph-extract", { observations: compressed });
+      for (const batch of await unextractedGraphBatches(kv, data.sessionId, compressed)) {
+        fireVoid("mem::graph-extract", { observations: batch });
       }
     } catch (err) {
       logger.warn("graph-extract trigger failed", {
