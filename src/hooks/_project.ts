@@ -1,6 +1,5 @@
-import { execSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname } from "node:path";
+import { findRepository, type GitRepository } from "./_git-dir.js";
 import { remoteRepoName } from "./_project-remote.js";
 
 // Resolution order: AGENTMEMORY_PROJECT_NAME env, git remote repo name,
@@ -9,31 +8,15 @@ export function resolveProject(cwd?: string): string {
   const explicit = process.env["AGENTMEMORY_PROJECT_NAME"];
   if (explicit && explicit.trim()) return explicit.trim();
   const dir = cwd && cwd.trim() ? cwd : process.cwd();
-  try {
-    const [top, gitDir, commonDir] = execSync(
-      "git rev-parse --show-toplevel --git-dir --git-common-dir",
-      {
-        cwd: dir,
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 500,
-      },
-    )
-      .toString()
-      .trim()
-      .split(/\r?\n/);
-    if (!top) return basename(dir);
-    const remote = commonDir ? remoteRepoName(resolve(realpathSync(dir), commonDir)) : undefined;
-    return remote ?? basename(repositoryRoot(dir, top, gitDir, commonDir));
-  } catch {}
-  return basename(dir);
+  const repo = findRepository(dir);
+  if (!repo) return basename(dir);
+  return remoteRepoName(repo.commonDir) ?? basename(repositoryRoot(repo));
 }
 
-function repositoryRoot(dir: string, top: string, gitDir?: string, commonDir?: string): string {
-  if (!gitDir || !commonDir) return top;
-  const physical = realpathSync(dir);
-  const common = resolve(physical, commonDir);
-  if (resolve(physical, gitDir) === common || basename(common) !== ".git") return top;
-  return dirname(common);
+// A linked worktree shares <main>/.git; a submodule's git dir lives elsewhere and keeps its own name.
+function repositoryRoot({ top, gitDir, commonDir }: GitRepository): string {
+  if (gitDir === commonDir || basename(commonDir) !== ".git") return top;
+  return dirname(commonDir);
 }
 
 export function hookCwd(data: Record<string, unknown> | null | undefined): string | undefined {

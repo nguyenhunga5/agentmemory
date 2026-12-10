@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import { execSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { captureObservation, isDrainChild, runDrainChild, withEventId } from "./_capture.mjs";
 //#region src/functions/privacy.ts
 const PRIVATE_TAG_TOKEN_RE = /<private(?=\s|>)[^>]*>|<\/private\s*>/gi;
@@ -69,6 +68,55 @@ function truncateText(value, max) {
 	return cut(stripPrivateData(value), max);
 }
 //#endregion
+//#region src/hooks/_git-dir.ts
+const GITDIR_LINE = /^gitdir:\s*(.+?)\s*$/m;
+function findRepository(start) {
+	let dir;
+	try {
+		dir = realpathSync(start);
+	} catch {
+		return;
+	}
+	const ceilings = ceilingDirectories();
+	for (;;) {
+		const found = repositoryAt(dir);
+		if (found) return found;
+		const parent = dirname(dir);
+		if (parent === dir || ceilings.has(parent)) return void 0;
+		dir = parent;
+	}
+}
+function repositoryAt(top) {
+	const dotGit = join(top, ".git");
+	let gitDir;
+	try {
+		if (statSync(dotGit).isDirectory()) gitDir = dotGit;
+		else {
+			const target = GITDIR_LINE.exec(readFileSync(dotGit, "utf8"))?.[1];
+			if (!target) return void 0;
+			gitDir = resolve(top, target);
+		}
+	} catch {
+		return;
+	}
+	return {
+		top,
+		gitDir,
+		commonDir: commonDirOf(gitDir)
+	};
+}
+function commonDirOf(gitDir) {
+	try {
+		return resolve(gitDir, readFileSync(join(gitDir, "commondir"), "utf8").trim());
+	} catch {
+		return gitDir;
+	}
+}
+function ceilingDirectories() {
+	const raw = process.env["GIT_CEILING_DIRECTORIES"] ?? "";
+	return new Set(raw.split(delimiter).filter(Boolean).map((p) => resolve(p)));
+}
+//#endregion
 //#region src/hooks/_project-remote.ts
 const PREFERRED_REMOTE = "origin";
 const REMOTE_SECTION = /^\s*\[\s*remote\s+"([^"]+)"\s*\]/i;
@@ -116,27 +164,13 @@ function resolveProject(cwd) {
 	const explicit = process.env["AGENTMEMORY_PROJECT_NAME"];
 	if (explicit && explicit.trim()) return explicit.trim();
 	const dir = cwd && cwd.trim() ? cwd : process.cwd();
-	try {
-		const [top, gitDir, commonDir] = execSync("git rev-parse --show-toplevel --git-dir --git-common-dir", {
-			cwd: dir,
-			stdio: [
-				"ignore",
-				"pipe",
-				"ignore"
-			],
-			timeout: 500
-		}).toString().trim().split(/\r?\n/);
-		if (!top) return basename(dir);
-		return (commonDir ? remoteRepoName(resolve(realpathSync(dir), commonDir)) : void 0) ?? basename(repositoryRoot(dir, top, gitDir, commonDir));
-	} catch {}
-	return basename(dir);
+	const repo = findRepository(dir);
+	if (!repo) return basename(dir);
+	return remoteRepoName(repo.commonDir) ?? basename(repositoryRoot(repo));
 }
-function repositoryRoot(dir, top, gitDir, commonDir) {
-	if (!gitDir || !commonDir) return top;
-	const physical = realpathSync(dir);
-	const common = resolve(physical, commonDir);
-	if (resolve(physical, gitDir) === common || basename(common) !== ".git") return top;
-	return dirname(common);
+function repositoryRoot({ top, gitDir, commonDir }) {
+	if (gitDir === commonDir || basename(commonDir) !== ".git") return top;
+	return dirname(commonDir);
 }
 function hookCwd(data) {
 	if (!data || typeof data !== "object") return void 0;
