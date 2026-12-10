@@ -210,4 +210,64 @@ describe("Enrich Function", () => {
     expect(result.context).toContain("Race condition");
     expect(result.context).not.toContain("Singleton pattern");
   });
+  it("drops raw tool-input JSON and compact summaries, keeping 5 clean hits", async () => {
+    let requestedLimit = 0;
+    sdk.overrideTrigger("mem::file-context", async () => ({ context: "" }));
+    sdk.overrideTrigger("mem::search", async (data: any) => {
+      requestedLimit = data.limit;
+      return {
+        results: [
+          { observation: { narrative: '{"command":"cat src/handler.ts"}' } },
+          { observation: { narrative: "Long compact summary", concepts: ["compact-summary"] } },
+          { observation: { narrative: "" } },
+          ...Array.from({ length: 7 }, (_, i) => ({ observation: { narrative: `clean hit ${i}` } })),
+        ],
+      };
+    });
+
+    const result = (await sdk.trigger("mem::enrich", {
+      sessionId: "ses_1",
+      files: ["src/handler.ts"],
+    })) as { context: string };
+
+    expect(requestedLimit).toBe(10);
+    expect(result.context).not.toContain("command");
+    expect(result.context).not.toContain("Long compact summary");
+    expect(result.context).toContain("clean hit 4");
+    expect(result.context).not.toContain("clean hit 5");
+  });
+
+  it("skips enrichment when every file is an image or a temp path", async () => {
+    let searched = false;
+    sdk.overrideTrigger("mem::file-context", async () => ({ context: "File history" }));
+    sdk.overrideTrigger("mem::search", async () => {
+      searched = true;
+      return { results: [{ observation: { narrative: "hit" } }] };
+    });
+
+    const result = (await sdk.trigger("mem::enrich", {
+      sessionId: "ses_1",
+      files: ["/Users/me/shot.png", "/private/tmp/x/scratchpad/a.md"],
+      terms: ["pattern"],
+    })) as { context: string };
+
+    expect(result.context).toBe("");
+    expect(searched).toBe(false);
+  });
+
+  it("keeps real files when only some of them are noise", async () => {
+    let fileContextFiles: string[] = [];
+    sdk.overrideTrigger("mem::file-context", async (data: any) => {
+      fileContextFiles = data.files;
+      return { context: "" };
+    });
+    sdk.overrideTrigger("mem::search", async () => ({ results: [] }));
+
+    await sdk.trigger("mem::enrich", {
+      sessionId: "ses_1",
+      files: ["/Users/me/shot.png", "src/handler.ts"],
+    });
+
+    expect(fileContextFiles).toEqual(["src/handler.ts"]);
+  });
 });

@@ -1,4 +1,5 @@
 import { stripPrivateData } from "../functions/privacy.js";
+import { COMPACT_SUMMARY_CONCEPT } from "../functions/context-noise.js";
 import { lastCompactSummary } from "./_transcript.js";
 
 const SessionStartSource = { compact: "compact" } as const;
@@ -22,7 +23,7 @@ export function rememberCompactSummary(
   return fetch(`${ctx.restUrl}/agentmemory/remember`, {
     method: "POST",
     headers: ctx.headers,
-    body: JSON.stringify({ content, type: "fact", concepts: ["compact-summary"], project: ctx.project }),
+    body: JSON.stringify({ content, type: "fact", concepts: [COMPACT_SUMMARY_CONCEPT], project: ctx.project }),
     signal: AbortSignal.timeout(REMEMBER_TIMEOUT_MS),
   }).then(
     () => undefined,

@@ -185,3 +185,30 @@ describe("mem::enrich and mem::file-context project scoping", () => {
     ]);
   });
 });
+
+describe("mem::file-context noise", () => {
+  it("leaves out raw tool-input JSON narratives", async () => {
+    const sdk = mockSdk();
+    const kv = mockKV();
+    registerFileIndexFunction(sdk as never, kv as never);
+    await seedSession(kv, "ses_alpha", "alpha", "2026-11-01T00:00:00.000Z");
+    await kv.set("mem:obs:ses_alpha", "obs_json", {
+      id: "obs_json",
+      sessionId: "ses_alpha",
+      type: "command_run",
+      title: "Bash",
+      narrative: '{"command":"cat src/handler.ts"}',
+      files: ["src/handler.ts"],
+      importance: 9,
+      timestamp: "2026-11-01T00:00:00.000Z",
+    });
+
+    const result = (await sdk.trigger({
+      function_id: "mem::file-context",
+      payload: { sessionId: "ses_now", files: ["src/handler.ts"], project: "alpha" },
+    })) as { context: string };
+
+    expect(result.context).toContain("edit in alpha");
+    expect(result.context).not.toContain('"command"');
+  });
+});

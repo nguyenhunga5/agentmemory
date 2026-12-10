@@ -4,8 +4,12 @@ import { KV } from "../state/schema.js";
 import { StateKV, collectAll } from "../state/kv.js";
 import { logger } from "../logger.js";
 import { escapeXml } from "../prompts/xml.js";
+import { isNoiseFile, isNoiseObservation } from "./context-noise.js";
 
 const MAX_CONTEXT_LENGTH = 4000;
+const SEARCH_HITS = 5;
+// Fetch extra so noise filtered out below still leaves SEARCH_HITS clean hits.
+const SEARCH_FETCH = 10;
 
 
 export function registerEnrichFunction(sdk: IIIClient, kv: StateKV): void {
@@ -22,6 +26,11 @@ export function registerEnrichFunction(sdk: IIIClient, kv: StateKV): void {
           ? data.project.trim()
           : undefined;
 
+      const files = data.files.filter((f) => !isNoiseFile(f));
+      if (data.files.length > 0 && files.length === 0) {
+        return { context: "", truncated: false };
+      }
+
       const parts: string[] = [];
 
       const fileContextPromise = sdk
@@ -29,14 +38,14 @@ export function registerEnrichFunction(sdk: IIIClient, kv: StateKV): void {
           function_id: "mem::file-context",
           payload: {
             sessionId: data.sessionId,
-            files: data.files,
+            files,
             ...(project !== undefined && { project }),
           },
         })
         .catch(() => ({ context: "" }));
 
       const searchQueries: string[] = [
-        ...data.files.map((f) => f.split("/").pop() || f),
+        ...files.map((f) => f.split("/").pop() || f),
         ...(data.terms || []),
       ].filter((q) => q.length > 0);
 
@@ -45,12 +54,12 @@ export function registerEnrichFunction(sdk: IIIClient, kv: StateKV): void {
           ? sdk
               .trigger<
                 { query: string; limit: number; project?: string },
-                { results: Array<{ observation: { narrative: string } }> }
+                { results: Array<{ observation: { narrative: string; concepts?: string[] } }> }
               >({
                 function_id: "mem::search",
                 payload: {
                   query: searchQueries.join(" "),
-                  limit: 5,
+                  limit: SEARCH_FETCH,
                   ...(project !== undefined && { project }),
                 },
               })
@@ -67,7 +76,7 @@ export function registerEnrichFunction(sdk: IIIClient, kv: StateKV): void {
                 // Guard only when both sides have an explicit project; unscoped memories pass through.
                 (!project || !m.project || m.project === project) &&
                 m.files.some((f) =>
-                  data.files.some((df) => f.includes(df) || df.includes(f)),
+                  files.some((df) => f.includes(df) || df.includes(f)),
                 ),
             )
             .sort(
@@ -90,9 +99,9 @@ export function registerEnrichFunction(sdk: IIIClient, kv: StateKV): void {
 
       if (searchResult.results.length > 0) {
         const observations = searchResult.results
-          .map((r) => r.observation?.narrative)
-          .filter(Boolean)
-          .map((n) => escapeXml(n as string))
+          .filter((r) => r.observation && !isNoiseObservation(r.observation))
+          .slice(0, SEARCH_HITS)
+          .map((r) => escapeXml(r.observation.narrative))
           .join("\n");
         if (observations) {
           parts.push(
@@ -121,7 +130,7 @@ export function registerEnrichFunction(sdk: IIIClient, kv: StateKV): void {
       logger.info("Enrichment completed", {
         sessionId: data.sessionId,
         project,
-        fileCount: data.files.length,
+        fileCount: files.length,
         contextLength: context.length,
         truncated,
       });

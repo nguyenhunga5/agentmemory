@@ -5,6 +5,7 @@ import { StateKV } from "../state/kv.js";
 import { ensureProjectSessionIndex, getProjectSessionIndex } from "../state/session-index.js";
 import { recordAudit } from "./audit.js";
 import { recordAccessBatch } from "./access-tracker.js";
+import { isNoiseObservation } from "./context-noise.js";
 import { logger } from "../logger.js";
 
 const SESSION_LOAD_CONCURRENCY = 4;
@@ -126,7 +127,7 @@ export function registerFileIndexFunction(sdk: IIIClient, kv: StateKV): void {
                 f.endsWith(`/${normalizedFile}`) ||
                 normalizedFile.endsWith(`/${f}`),
             );
-            if (matches && obs.importance >= 4) {
+            if (matches && obs.importance >= 4 && !isNoiseObservation(obs)) {
               history.observations.push({
                 sessionId: session.id,
                 obsId: obs.id,
