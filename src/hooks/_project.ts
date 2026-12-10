@@ -1,8 +1,10 @@
 import { execSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
+import { remoteRepoName } from "./_project-remote.js";
 
-// Resolution order: AGENTMEMORY_PROJECT_NAME env → git repository basename → cwd basename.
+// Resolution order: AGENTMEMORY_PROJECT_NAME env, git remote repo name,
+// main repository basename, then cwd basename.
 export function resolveProject(cwd?: string): string {
   const explicit = process.env["AGENTMEMORY_PROJECT_NAME"];
   if (explicit && explicit.trim()) return explicit.trim();
@@ -19,7 +21,9 @@ export function resolveProject(cwd?: string): string {
       .toString()
       .trim()
       .split(/\r?\n/);
-    if (top) return basename(repositoryRoot(dir, top, gitDir, commonDir));
+    if (!top) return basename(dir);
+    const remote = commonDir ? remoteRepoName(resolve(realpathSync(dir), commonDir)) : undefined;
+    return remote ?? basename(repositoryRoot(dir, top, gitDir, commonDir));
   } catch {}
   return basename(dir);
 }

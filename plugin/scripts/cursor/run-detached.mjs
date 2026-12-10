@@ -5,6 +5,48 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, re
 import { fileURLToPath } from "node:url";
 import { basename, dirname, join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
+//#region src/hooks/_project-remote.ts
+const PREFERRED_REMOTE = "origin";
+const REMOTE_SECTION = /^\s*\[\s*remote\s+"([^"]+)"\s*\]/i;
+const ANY_SECTION = /^\s*\[/;
+const URL_ENTRY = /^\s*url\s*=\s*(.+?)\s*$/i;
+const MAX_NAME_LENGTH = 200;
+function repoNameFromRemote(url) {
+	let path = url.trim();
+	if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) try {
+		path = new URL(path).pathname;
+	} catch {
+		return;
+	}
+	const name = (path.replace(/[\\/]+$/, "").split(/[\\/:]/).pop() ?? "").replace(/\.git$/i, "").trim();
+	return name && name.length <= MAX_NAME_LENGTH ? name : void 0;
+}
+function remoteRepoNameFromConfig(config) {
+	const remotes = [];
+	let section;
+	for (const line of config.split(/\r?\n/)) {
+		const header = REMOTE_SECTION.exec(line);
+		if (header || ANY_SECTION.test(line)) {
+			section = header?.[1];
+			continue;
+		}
+		const entry = section === void 0 ? null : URL_ENTRY.exec(line);
+		if (entry && !remotes.some((r) => r.name === section)) remotes.push({
+			name: section,
+			url: entry[1].replace(/^"(.*)"$/, "$1")
+		});
+	}
+	const chosen = remotes.find((r) => r.name === PREFERRED_REMOTE) ?? remotes[0];
+	return chosen ? repoNameFromRemote(chosen.url) : void 0;
+}
+function remoteRepoName(commonGitDir) {
+	try {
+		return remoteRepoNameFromConfig(readFileSync(join(commonGitDir, "config"), "utf8"));
+	} catch {
+		return;
+	}
+}
+//#endregion
 //#region src/hooks/_project.ts
 function resolveProject(cwd) {
 	const explicit = process.env["AGENTMEMORY_PROJECT_NAME"];
@@ -20,7 +62,8 @@ function resolveProject(cwd) {
 			],
 			timeout: 500
 		}).toString().trim().split(/\r?\n/);
-		if (top) return basename(repositoryRoot(dir, top, gitDir, commonDir));
+		if (!top) return basename(dir);
+		return (commonDir ? remoteRepoName(resolve(realpathSync(dir), commonDir)) : void 0) ?? basename(repositoryRoot(dir, top, gitDir, commonDir));
 	} catch {}
 	return basename(dir);
 }

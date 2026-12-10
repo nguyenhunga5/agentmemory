@@ -360,7 +360,7 @@ describe("handleToolCall", () => {
     }
     const result = await handleToolCall(
       "memory_sessions",
-      { limit: 2 },
+      { limit: 2, project: "*" },
       kv,
     );
     const parsed = JSON.parse(result.content[0].text);

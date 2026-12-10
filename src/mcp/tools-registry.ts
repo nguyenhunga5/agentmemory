@@ -103,7 +103,7 @@ export const CORE_TOOLS: McpToolDef[] = [
           enum: ["all", "memory", "observation"],
           description: "Search all indexed layers (default), durable memories, or raw observations before ranking",
         },
-        project: { type: "string", description: "Filter by project path" },
+        project: { type: "string", description: "Project to search. Defaults to the open project; name another project only when the user asks about it, or '*' for all projects" },
         cwd: { type: "string", description: "Filter by session working directory" },
         agentId: { type: "string", description: "Filter by owning agent; '*' reads across agents" },
       },
@@ -161,10 +161,8 @@ export const CORE_TOOLS: McpToolDef[] = [
         project: {
           type: "string",
           description:
-            "Stable canonical project identifier this memory belongs to (e.g. a slug, " +
-            "UUID, or registry key). Must match the value used when the session was " +
-            "started. Do not use filesystem paths or ad-hoc display names — those " +
-            "change across machines and will silently break project scoping.",
+            "Project this memory belongs to. Omit to scope it to the open project; " +
+            "pass '*' only for a fact that holds in every project (e.g. a user preference).",
         },
         agentId: {
           type: "string",
@@ -237,7 +235,7 @@ export const CORE_TOOLS: McpToolDef[] = [
           enum: ["all", "memory", "observation"],
           description: "Search all indexed layers (default), durable memories, or raw observations before ranking",
         },
-        project: { type: "string", description: "Filter by project path" },
+        project: { type: "string", description: "Project to search. Defaults to the open project; name another project only when the user asks about it, or '*' for all projects" },
         agentId: { type: "string", description: "Filter by owning agent; '*' reads across agents" },
         includeLessons: { type: "boolean", description: "Include lesson matches when targetLayer is all (default true)" },
       },
@@ -909,7 +907,7 @@ export const V070_TOOLS: McpToolDef[] = [
           type: "number",
           description: "Initial confidence 0.0-1.0 (default 0.5)",
         },
-        project: { type: "string", description: "Project this lesson is about" },
+        project: { type: "string", description: "Project this lesson belongs to. Omit to scope it to the open project; pass '*' only for a lesson that holds in every project" },
         tags: { type: "string", description: "Comma-separated tags" },
         sourceIds: {
           type: "array",
@@ -928,7 +926,7 @@ export const V070_TOOLS: McpToolDef[] = [
       type: "object",
       properties: {
         query: { type: "string", description: "Search query" },
-        project: { type: "string", description: "Filter by project" },
+        project: { type: "string", description: "Project to search. Defaults to the open project; name another project only when the user asks about it, or '*' for all projects" },
         minConfidence: {
           type: "number",
           description: "Minimum confidence threshold (default 0.1)",

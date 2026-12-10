@@ -135,6 +135,7 @@ describe("MCP bridge proxy forwards agent identity", () => {
     const sent = await bridgedMcpCall("memory_lesson_save", {
       title: "Always pin lockfiles",
       content: "...",
+      project: "pinned",
     });
     expect(sent).toBeDefined();
     expect(sent!["agentId"]).toBe("agent-delta");
@@ -142,6 +143,7 @@ describe("MCP bridge proxy forwards agent identity", () => {
     expect(sent!["arguments"]).toEqual({
       title: "Always pin lockfiles",
       content: "...",
+      project: "pinned",
     });
   });
 

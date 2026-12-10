@@ -24,6 +24,7 @@ describe("@agentmemory/mcp standalone — server proxy", () => {
   beforeEach(() => {
     resetHandleForTests();
     process.env["AGENTMEMORY_URL"] = BASE;
+    process.env["AGENTMEMORY_PROJECT_NAME"] = "open-project";
     delete process.env["AGENTMEMORY_SECRET"];
   });
 
@@ -31,6 +32,7 @@ describe("@agentmemory/mcp standalone — server proxy", () => {
     resetHandleForTests();
     globalThis.fetch = originalFetch;
     delete process.env["AGENTMEMORY_URL"];
+    delete process.env["AGENTMEMORY_PROJECT_NAME"];
   });
 
   it("proxies memory_sessions to GET /agentmemory/sessions when server is up", async () => {
@@ -127,6 +129,7 @@ describe("@agentmemory/mcp standalone — server proxy", () => {
       format: "full",
       token_budget: 800,
       targetLayer: "all",
+      project: "open-project",
     });
     expect(calls.find((c) => c.url.endsWith("/agentmemory/smart-search"))).toBeUndefined();
   });
@@ -395,7 +398,7 @@ describe("@agentmemory/mcp standalone — server proxy", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].body).toEqual({
       name: "memory_lesson_save",
-      arguments: { title: "Always pin lockfiles", content: "..." },
+      arguments: { title: "Always pin lockfiles", content: "...", project: "open-project" },
     });
   });
 

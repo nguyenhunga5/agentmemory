@@ -170,7 +170,8 @@ describe("resolveProject — linked worktrees", () => {
     initRepo(lib);
     initRepo(superproject);
     git(superproject, "submodule", "--quiet", "add", lib, "vendor/lib");
-    expect(resolveProject(join(superproject, "vendor", "lib"))).toBe("lib");
+    // The submodule's origin is the lib repo, so it takes that repo's name.
+    expect(resolveProject(join(superproject, "vendor", "lib"))).toBe("amem-fixture-lib");
   });
 
   it("resolves a symlink into a repository subdirectory to the repository name", () => {

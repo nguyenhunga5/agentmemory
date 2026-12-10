@@ -25,6 +25,7 @@ import {
   type Handle,
   type ProxyHandle,
 } from "./rest-proxy.js";
+import { withDefaultProject } from "./default-project.js";
 
 const IMPLEMENTED_TOOLS = new Set([
   "memory_save",
@@ -524,9 +525,10 @@ async function handleProxyGeneric(
 
 export async function handleToolCall(
   toolName: string,
-  args: Record<string, unknown>,
+  rawArgs: Record<string, unknown>,
   kvInstance: InMemoryKV = kv,
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
+  const args = withDefaultProject(toolName, rawArgs);
   const handle = await resolveHandle();
   announceMode(handle);
 

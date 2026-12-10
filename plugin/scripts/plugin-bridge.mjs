@@ -1,7 +1,8 @@
 import { pathToFileURL } from "node:url";
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { execSync } from "node:child_process";
 //#region src/version.ts
 const VERSION = "0.9.35";
 //#endregion
@@ -362,6 +363,110 @@ function createStdioTransport(handler, options = {}) {
 	};
 }
 //#endregion
+//#region src/hooks/_project-remote.ts
+const PREFERRED_REMOTE = "origin";
+const REMOTE_SECTION = /^\s*\[\s*remote\s+"([^"]+)"\s*\]/i;
+const ANY_SECTION = /^\s*\[/;
+const URL_ENTRY = /^\s*url\s*=\s*(.+?)\s*$/i;
+const MAX_NAME_LENGTH = 200;
+function repoNameFromRemote(url) {
+	let path = url.trim();
+	if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) try {
+		path = new URL(path).pathname;
+	} catch {
+		return;
+	}
+	const name = (path.replace(/[\\/]+$/, "").split(/[\\/:]/).pop() ?? "").replace(/\.git$/i, "").trim();
+	return name && name.length <= MAX_NAME_LENGTH ? name : void 0;
+}
+function remoteRepoNameFromConfig(config) {
+	const remotes = [];
+	let section;
+	for (const line of config.split(/\r?\n/)) {
+		const header = REMOTE_SECTION.exec(line);
+		if (header || ANY_SECTION.test(line)) {
+			section = header?.[1];
+			continue;
+		}
+		const entry = section === void 0 ? null : URL_ENTRY.exec(line);
+		if (entry && !remotes.some((r) => r.name === section)) remotes.push({
+			name: section,
+			url: entry[1].replace(/^"(.*)"$/, "$1")
+		});
+	}
+	const chosen = remotes.find((r) => r.name === PREFERRED_REMOTE) ?? remotes[0];
+	return chosen ? repoNameFromRemote(chosen.url) : void 0;
+}
+function remoteRepoName(commonGitDir) {
+	try {
+		return remoteRepoNameFromConfig(readFileSync(join(commonGitDir, "config"), "utf8"));
+	} catch {
+		return;
+	}
+}
+//#endregion
+//#region src/hooks/_project.ts
+function resolveProject(cwd) {
+	const explicit = process.env["AGENTMEMORY_PROJECT_NAME"];
+	if (explicit && explicit.trim()) return explicit.trim();
+	const dir = cwd && cwd.trim() ? cwd : process.cwd();
+	try {
+		const [top, gitDir, commonDir] = execSync("git rev-parse --show-toplevel --git-dir --git-common-dir", {
+			cwd: dir,
+			stdio: [
+				"ignore",
+				"pipe",
+				"ignore"
+			],
+			timeout: 500
+		}).toString().trim().split(/\r?\n/);
+		if (!top) return basename(dir);
+		return (commonDir ? remoteRepoName(resolve(realpathSync(dir), commonDir)) : void 0) ?? basename(repositoryRoot(dir, top, gitDir, commonDir));
+	} catch {}
+	return basename(dir);
+}
+function repositoryRoot(dir, top, gitDir, commonDir) {
+	if (!gitDir || !commonDir) return top;
+	const physical = realpathSync(dir);
+	const common = resolve(physical, commonDir);
+	if (resolve(physical, gitDir) === common || basename(common) !== ".git") return top;
+	return dirname(common);
+}
+const PROJECT_SCOPED_TOOLS = new Set([
+	"memory_recall",
+	"memory_smart_search",
+	"memory_lesson_recall",
+	"memory_save",
+	"memory_lesson_save",
+	"memory_sessions",
+	"memory_timeline",
+	"memory_patterns",
+	"memory_frontier",
+	"memory_next",
+	"memory_insight_list"
+]);
+function withDefaultProject(tool, args) {
+	if (!PROJECT_SCOPED_TOOLS.has(tool)) return args;
+	const { project, ...rest } = args;
+	if (typeof project === "string" && project.trim() === "*") return rest;
+	if (project !== void 0) return args;
+	return {
+		...args,
+		project: openProject()
+	};
+}
+const resolved = /* @__PURE__ */ new Map();
+function openProject() {
+	const dir = process.env["CLAUDE_PROJECT_DIR"]?.trim() || process.cwd();
+	const key = `${process.env["AGENTMEMORY_PROJECT_NAME"] ?? ""}\0${dir}`;
+	let project = resolved.get(key);
+	if (project === void 0) {
+		project = resolveProject(dir);
+		resolved.set(key, project);
+	}
+	return project;
+}
+//#endregion
 //#region src/mcp/plugin-bridge.ts
 const PROTOCOLS = [
 	"2025-11-25",
@@ -426,7 +531,12 @@ function createPluginBridge() {
 			case "tools/call":
 				requireString(params, "name");
 				try {
-					return await call("call", params);
+					const args = params.arguments;
+					const scoped = args && typeof args === "object" && !Array.isArray(args) ? withDefaultProject(String(params.name), args) : args;
+					return await call("call", {
+						...params,
+						arguments: scoped
+					});
 				} catch (error) {
 					return {
 						isError: true,
